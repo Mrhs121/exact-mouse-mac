@@ -1,10 +1,13 @@
 APP_NAME := ExactMouse
 BUILD_DIR := build
+DIST_DIR := dist
 APP_BUNDLE := $(BUILD_DIR)/$(APP_NAME).app
 ICONSET_DIR := $(BUILD_DIR)/AppIcon.iconset
 ICNS_PATH := $(BUILD_DIR)/AppIcon.icns
+VERSION ?= 1.0.0
+ARCH ?= arm64
 
-.PHONY: all build test app universal install clean
+.PHONY: all build test app universal dmg install clean
 
 all: app
 
@@ -26,19 +29,30 @@ app: build $(ICNS_PATH)
 	@mkdir -p $(APP_BUNDLE)/Contents/MacOS $(APP_BUNDLE)/Contents/Resources
 	cp $$(swift build -c release --show-bin-path)/$(APP_NAME) $(APP_BUNDLE)/Contents/MacOS/$(APP_NAME)
 	cp Resources/Info.plist $(APP_BUNDLE)/Contents/Info.plist
+	/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $(VERSION)" $(APP_BUNDLE)/Contents/Info.plist
 	cp $(ICNS_PATH) $(APP_BUNDLE)/Contents/Resources/AppIcon.icns
 	codesign --force --deep --sign - $(APP_BUNDLE)
-	@echo "Built $(APP_BUNDLE)"
+	@echo "Built $(APP_BUNDLE) (version $(VERSION))"
 
 universal: $(ICNS_PATH)
 	swift build -c release --arch arm64 --arch x86_64
 	@rm -rf $(APP_BUNDLE)
 	@mkdir -p $(APP_BUNDLE)/Contents/MacOS $(APP_BUNDLE)/Contents/Resources
-	cp .build/apple/Products/Release/$(APP_NAME) $(APP_BUNDLE)/Contents/MacOS/$(APP_NAME)
+	cp $$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/$(APP_NAME) $(APP_BUNDLE)/Contents/MacOS/$(APP_NAME)
 	cp Resources/Info.plist $(APP_BUNDLE)/Contents/Info.plist
+	/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $(VERSION)" $(APP_BUNDLE)/Contents/Info.plist
 	cp $(ICNS_PATH) $(APP_BUNDLE)/Contents/Resources/AppIcon.icns
 	codesign --force --deep --sign - $(APP_BUNDLE)
-	@echo "Built universal $(APP_BUNDLE)"
+	@echo "Built universal $(APP_BUNDLE) (version $(VERSION))"
+
+dmg:
+ifeq ($(ARCH),universal)
+	@$(MAKE) universal VERSION=$(VERSION)
+	bash Scripts/build_dmg.sh $(APP_BUNDLE) $(DIST_DIR)/$(APP_NAME)-$(VERSION)-universal.dmg "$(APP_NAME)"
+else
+	@$(MAKE) app VERSION=$(VERSION)
+	bash Scripts/build_dmg.sh $(APP_BUNDLE) $(DIST_DIR)/$(APP_NAME)-$(VERSION)-$(ARCH).dmg "$(APP_NAME)"
+endif
 
 install: app
 	rm -rf /Applications/$(APP_NAME).app
@@ -46,4 +60,4 @@ install: app
 	@echo "Installed to /Applications/$(APP_NAME).app"
 
 clean:
-	rm -rf $(BUILD_DIR) .build
+	rm -rf $(BUILD_DIR) $(DIST_DIR) .build

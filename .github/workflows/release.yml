@@ -1,0 +1,74 @@
+name: Build & Release DMG
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version string embedded in Info.plist and DMG filename (optional)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  build-dmg:
+    name: Test & Package macOS DMG (Universal)
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Determine release version
+        id: version
+        shell: bash
+        run: |
+          if [[ -n "${{ github.event.inputs.version }}" ]]; then
+            VER="${{ github.event.inputs.version }}"
+          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VER="${GITHUB_REF#refs/tags/v}"
+          else
+            VER="dev-${GITHUB_SHA::7}"
+          fi
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          echo "Resolved version: ${VER}"
+
+      - name: Run unit tests
+        run: make test
+
+      - name: Build Universal .app and .dmg
+        run: make dmg ARCH=universal VERSION="${{ steps.version.outputs.version }}"
+
+      - name: Verify app bundle architecture and signature
+        run: |
+          file build/ExactMouse.app/Contents/MacOS/ExactMouse
+          lipo -info build/ExactMouse.app/Contents/MacOS/ExactMouse
+          codesign --verify --deep --strict --verbose=2 build/ExactMouse.app
+          ls -lh dist/
+
+      - name: Upload DMG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ExactMouse-${{ steps.version.outputs.version }}-universal-dmg
+          path: |
+            dist/*.dmg
+            dist/*.dmg.sha256
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/*.dmg
+            dist/*.dmg.sha256

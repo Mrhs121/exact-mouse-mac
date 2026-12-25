@@ -51,9 +51,17 @@ make app
 # Or build a Universal Binary (arm64 + x86_64)
 make universal
 
+# Package a compressed .dmg installer in ./dist/
+make dmg ARCH=universal VERSION=1.0.0
+
 # Install to /Applications/ExactMouse.app
 make install
 ```
+
+### Automated Releases (GitHub Actions)
+
+- Every push to `main` (and manual **workflow_dispatch**) runs `swift test`, builds a Universal (`arm64` + `x86_64`) `ExactMouse.app`, and uploads the `.dmg` + `.sha256` as workflow artifacts.
+- Pushing a version tag (e.g. `git tag v1.0.0 && git push origin v1.0.0`) automatically publishes a GitHub Release with the Universal `.dmg` and checksum attached.
 
 ### CLI Helpers
 
